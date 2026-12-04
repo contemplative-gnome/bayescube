@@ -4322,6 +4322,7 @@ function updateViewMove(now) {
     appliedPlanePos = null;
   } else {
     appliedPlanePos = camera.position.clone();
+    warmPlaneShards();
   }
   const returnFocus = viewMove.returnFocus;
   viewMove = null;
@@ -4579,6 +4580,17 @@ function planeShards(mesh, k) {
   return out;
 }
 
+// The plane's pieces are drawn by a shader of their own, slow to compile (see updateBlast). It is
+// sent to be compiled as soon as a plane is first in view (the graphics card gets on with it while
+// the page carries on), for a set of pieces that is never drawn and is kept, and so keeps the
+// shader for every break-up of a plane after.
+let planeShardsKept = null;
+function warmPlaneShards() {
+  if (planeShardsKept) return;
+  planeShardsKept = planeShards(planeMeshes[0], 0);
+  renderer.compile(planeShardsKept, camera, scene);
+}
+
 // Grey pieces from inside the cube: they come out of nothing and go to nothing.
 function dust() {
   const n = 220, position = [], color = [];
@@ -4652,11 +4664,13 @@ function buildShards() {
   return { shards, flyers };
 }
 
+// The pieces' materials are not disposed of, only let go: disposing of the last material to use a
+// compiled shader throws the shader away, and the next flight would have to compile it again
+// (see updateBlast). Nothing else of theirs is held on the graphics card.
 function clearBlast() {
   if (!blast) return;
   blastRoot.traverse(o => {
     if (o.geometry && o.parent === blastRoot) o.geometry.dispose();   // the flyers share their originals' geometry
-    if (o.material) o.material.dispose();
   });
   blastRoot.clear();
   blast = null;
@@ -4693,9 +4707,17 @@ function setBlast(q) {
   blastRoot.scale.copy(world.scale);
 }
 
+// A flight's first frame draws its pieces where they start, and may be held up while the graphics
+// card compiles the shaders they are drawn with: for the plane's pieces, a long one, which some
+// machines take a second or more over. The flight's clock starts only after that frame, so that a
+// wait delays the flight rather than using it up (it would otherwise be over, or all but over,
+// before a single frame of it was seen).
 function updateBlast(now) {
   if (!blast) return;
-  if (blast.start === null) blast.start = now;
+  if (blast.start === null) {
+    if (!blast.drawn) { blast.drawn = true; return; }
+    blast.start = now;
+  }
   const ms = reduceMotion ? 1 : blast.dir > 0 ? BLAST_MS * (1 - blast.q0) : RETURN_MS * blast.q0;
   const p = ms > 0 ? clamp01((now - blast.start) / ms) : 1;
   setBlast(blast.dir > 0 ? blast.q0 + (1 - blast.q0) * p : blast.q0 * (1 - easeInOutCubic(p)));
