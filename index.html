@@ -4769,20 +4769,13 @@ function fillIncoherent(s) {
 // The working for values s on the cube on screen: P(H|E), and the variable the cube leaves out, each
 // worked out from the three values (as in the boundary proofs) and shown where it is above 1 or
 // below 0. Where the variable left out has no value at all (its formula divides by 0: P(H) = 1 in
-// cube 2, P(H) = 0 in cube 3, P(E|H) = P(E|¬H) in cube 4), a sentence says what P(E) would have to be.
+// cube 2, P(H) = 0 in cube 3), its working is shown the same way, ending in that division by 0.
 const SYM = {
   w: 'P(<i>H</i>)', x: 'P(<i>E</i>&#8202;|&#8202;<i>H</i>)', y: 'P(<i>E</i>&#8202;|&#8202;¬<i>H</i>)', z: 'P(<i>E</i>)',
   post: 'P(<i>H</i>&#8202;|&#8202;<i>E</i>)',
 };
 const frac = (a, b) => `<span class="frac"><span>${a}</span><span>${b}</span></span>`;
 const mathOf = t => `<span class="m">${t}</span>`;
-// "Since <given>, P(E) = P(H) ⋅ P(E|H) + P(E|¬H) ⋅ (1 − P(H)) = <equal>, whatever <free> is: so P(E) would
-// have to be <value>." (The formula may break before its "+" and "=" on a narrow card.)
-function said(given, equal, free, value) {
-  const { w: W, x: X, y: Y, z: Z } = SYM;
-  const sum = [`${Z} = ${W} ⋅ ${X}`, `+ ${Y} ⋅ (1 − ${W})`, `= ${equal}`].map(t => `<span class="nb">${t}</span>`).join(' ');
-  return `<p>Since ${mathOf(given)}, <span class="m flow">${sum}</span>, whatever ${mathOf(free)} is: so ${mathOf(Z)} would have to be ${mathOf(value)}.</p>`;
-}
 // A value worked out: to four decimals, or, below 0.0001 (where four decimals would show 0), to two
 // significant figures, as a power of ten where it is smaller still.
 const SUP = { '-': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
@@ -4800,18 +4793,18 @@ function derivation(s) {
   const n = k => asTyped(v[k]);
   const { w: W, x: X, y: Y, z: Z, post: POST } = SYM;
   const items = [];    // [name, formula, with the numbers, value, defined]
-  let note = '';
+  let none = '';       // the working of a variable left out that divides by 0
   if (mode === 'y') {
     items.push([POST, frac(`${W} ⋅ ${X}`, Z), frac(`${n('w')} × ${n('x')}`, n('z')), v.w * v.x / v.z, true]);
     items.push([Y, frac(`${Z} − ${W} ⋅ ${X}`, `1 − ${W}`), frac(`${n('z')} − ${n('w')} × ${n('x')}`, `1 − ${n('w')}`),
       (v.z - v.w * v.x) / (1 - v.w), v.w < 1]);
-    if (v.w === 1) note = said(`${W} = 1`, X, Y, n('x'));
+    if (v.w === 1) none = [Y, items[1][1], items[1][2], v.z - v.w * v.x];
   } else if (mode === 'x') {
     items.push([POST, frac(`${Z} − ${Y} ⋅ (1 − ${W})`, Z), frac(`${n('z')} − ${n('y')} × (1 − ${n('w')})`, n('z')),
       (v.z - v.y * (1 - v.w)) / v.z, true]);
     items.push([X, frac(`${Z} − ${Y} ⋅ (1 − ${W})`, W), frac(`${n('z')} − ${n('y')} × (1 − ${n('w')})`, n('w')),
       (v.z - v.y * (1 - v.w)) / v.w, v.w > 0]);
-    if (v.w === 0) note = said(`${W} = 0`, Y, X, n('y'));
+    if (v.w === 0) none = [X, items[1][1], items[1][2], v.z - v.y * (1 - v.w)];
   } else if (mode === 'w') {
     const apart = v.x !== v.y;
     items.push([POST, frac(`${X} ⋅ (${Z} − ${Y})`, `${Z} ⋅ (${X} − ${Y})`), frac(`${n('x')} × (${n('z')} − ${n('y')})`, `${n('z')} × (${n('x')} − ${n('y')})`),
@@ -4825,7 +4818,10 @@ function derivation(s) {
     const nb = t => `<span class="nb">${t}</span>`;
     return `<div class="card-eq"><span class="m flow">${nb(`${name} = ${f}`)} ${nb(`= ${sub}`)} ${nb(`${exact ? '=' : '≈'} ${worked(value)} ${value > 1 ? '&gt; 1' : '&lt; 0'}`)}</span></div>`;
   });
-  if (note) lines.push(note);
+  if (none) {
+    const [name, f, sub, top] = none, nb = t => `<span class="nb">${t}</span>`;
+    lines.push(`<div class="card-eq"><span class="m flow">${nb(`${name} = ${f}`)} ${nb(`= ${sub}`)} ${nb(`= ${frac(worked(top), '0')}`)}</span><span class="nb">, which is undefined</span></div>`);
+  }
   return lines.join('');
 }
 
